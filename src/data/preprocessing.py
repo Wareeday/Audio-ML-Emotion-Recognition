@@ -284,17 +284,30 @@ def batch_preprocess(
     Returns:
         Dict mapping original path → output .npy path (None if failed).
     """
+    from collections import Counter
+    import hashlib
     from joblib import Parallel, delayed
 
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    stem_counts = Counter(Path(p).stem for p in paths)
+
+    def _output_path(p: str) -> Path:
+        src = Path(p)
+        if stem_counts[src.stem] == 1:
+            return out_dir / f"{src.stem}.npy"
+        digest = hashlib.sha256(str(src.resolve()).encode("utf-8")).hexdigest()[:8]
+        parent = src.parent.name
+        prefix = f"{parent}_" if parent else ""
+        return out_dir / f"{prefix}{src.stem}_{digest}.npy"
 
     def _process(p: str):
         try:
             waveform = preprocess(p, target_sr=target_sr, max_duration=max_duration)
             if waveform is None:
                 return p, None
-            out_path = out_dir / (Path(p).stem + ".npy")
+            out_path = _output_path(p)
             np.save(out_path, waveform)
             return p, str(out_path)
         except Exception as e:
