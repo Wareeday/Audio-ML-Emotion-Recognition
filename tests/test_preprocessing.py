@@ -20,6 +20,7 @@ from src.data.preprocessing import (
     time_stretch,
     random_gain,
     AudioAugmentor,
+    batch_preprocess,
 )
 
 SR = 16000
@@ -181,3 +182,47 @@ class TestAudioAugmentor:
         result = aug(sine_wave, SR)
         # Should still be floating point
         assert result.dtype in (np.float32, np.float64)
+
+
+# ─────────────── batch_preprocess ───────────────
+
+class TestBatchPreprocess:
+    def test_same_stem_inputs_produce_unique_outputs(self, tmp_path, monkeypatch):
+        """Files with the same stem in different folders must not overwrite each other."""
+        actor1 = tmp_path / "actor1" / "clip.wav"
+        actor2 = tmp_path / "actor2" / "clip.wav"
+        unique = tmp_path / "actor1" / "unique_clip.wav"
+        for p in (actor1, actor2, unique):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"stub")
+
+        waveforms = {
+            str(actor1): np.full(16, 1.0, dtype=np.float32),
+            str(actor2): np.full(16, 2.0, dtype=np.float32),
+            str(unique): np.full(16, 3.0, dtype=np.float32),
+        }
+        monkeypatch.setattr(
+            "src.data.preprocessing.preprocess",
+            lambda p, **kwargs: waveforms[str(p)],
+        )
+
+        out_dir = tmp_path / "out"
+        mapping = batch_preprocess(
+            [str(actor1), str(actor2), str(unique)],
+            output_dir=str(out_dir),
+            n_jobs=1,
+        )
+
+        assert len(mapping) == 3
+        out_paths = list(mapping.values())
+        assert all(p is not None for p in out_paths)
+        assert len(set(out_paths)) == 3
+        assert len(list(out_dir.glob("*.npy"))) == 3
+
+        # Unique-stem input preserves the existing <stem>.npy naming
+        assert Path(mapping[str(unique)]).name == "unique_clip.npy"
+
+        # Each saved .npy preserves its own waveform without overwriting
+        assert np.allclose(np.load(mapping[str(actor1)]), 1.0)
+        assert np.allclose(np.load(mapping[str(actor2)]), 2.0)
+        assert np.allclose(np.load(mapping[str(unique)]), 3.0)
