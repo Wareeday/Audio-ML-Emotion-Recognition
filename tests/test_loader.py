@@ -12,6 +12,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.data.loader import (
+    load_all_datasets,
     load_ravdess,
     load_cremad,
     get_class_weights,
@@ -156,6 +157,30 @@ class TestGetClassWeights:
         })
         weights = get_class_weights(df)
         assert weights[1] > weights[0]
+
+
+def test_explicit_dataset_directories(ravdess_dir, cremad_dir):
+    for rav, crema, expected in [
+        (ravdess_dir, None, {"RAVDESS": 5}),
+        (None, cremad_dir, {"CREMA-D": 5}),
+        (ravdess_dir, cremad_dir, {"RAVDESS": 5, "CREMA-D": 5}),
+    ]:
+        df = load_all_datasets(rav, crema)
+        assert df.dataset.value_counts().to_dict() == expected
+        assert df.path.is_unique
+
+
+def test_cremad_fallback_only_without_explicit_directory(ravdess_dir, cremad_dir):
+    extra = Path(ravdess_dir) / "1009_DFA_ANG_XX.wav"
+    extra.touch()
+    assert str(extra) in set(load_all_datasets(ravdess_dir).path)
+    assert str(extra) not in set(load_all_datasets(ravdess_dir, cremad_dir).path)
+    assert len(load_all_datasets(ravdess_dir, ravdess_dir)) == 6
+
+
+def test_no_dataset_directory():
+    with pytest.raises(ValueError, match="director"):
+        load_all_datasets()
 
 
 # ─────────────── Train/val/test split ───────────────
