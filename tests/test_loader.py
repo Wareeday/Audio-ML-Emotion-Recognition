@@ -187,11 +187,32 @@ class TestTrainValTestSplit:
         assert len(train_spk & test_spk) == 0
         assert len(val_spk & test_spk) == 0
 
-    def test_non_speaker_independent(self, combined_df):
+    def test_non_speaker_independent(self):
+        import pandas as pd
+
+        # Each class can be divided exactly at both stratification steps.
+        # Unequal frequencies distinguish stratification from equal balancing.
+        counts = np.array([40, 20, 20, 10, 10])
+        df = pd.DataFrame({
+            "path": [f"{i}.wav" for i in range(counts.sum())],
+            "emotion_id": np.repeat(np.arange(len(counts)), counts),
+        })
         train, val, test = train_val_test_split(
-            combined_df, speaker_independent=False
+            df, train_ratio=0.5, val_ratio=0.3, test_ratio=0.2,
+            speaker_independent=False,
         )
-        assert len(train) + len(val) + len(test) == len(combined_df)
+
+        for split, tenths in ((train, 5), (val, 3), (test, 2)):
+            np.testing.assert_array_equal(
+                np.bincount(split["emotion_id"]), counts * tenths // 10
+            )
+        paths = pd.concat([train, val, test])["path"]
+        assert sorted(paths) == sorted(df["path"])
+
+    def test_rejects_too_small_stratified_holdout(self, combined_df):
+        # The default holdout has only four slots for five emotions.
+        with pytest.raises(ValueError):
+            train_val_test_split(combined_df, speaker_independent=False)
 
     def test_deterministic(self, combined_df):
         t1, v1, te1 = train_val_test_split(combined_df, random_state=42)
