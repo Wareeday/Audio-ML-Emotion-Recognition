@@ -187,14 +187,11 @@ def load_all_datasets(
     dfs = []
     if ravdess_dir:
         dfs.append(load_ravdess(ravdess_dir))
-    # Auto detect CREMA-D directly in raw folder
-    if Path(ravdess_dir).glob("*_*.wav"):
-        crema_files = list(Path(ravdess_dir).glob("*_*.wav"))
-        if len(crema_files) > 0:
-            dfs.append(load_cremad(ravdess_dir))
-            logger.info(
-                f"CREMA-D: auto-detected {len(crema_files)} files in {ravdess_dir}"
-            )
+    if cremad_dir:
+        dfs.append(load_cremad(cremad_dir))
+    elif ravdess_dir and any(Path(ravdess_dir).glob("*_*.wav")):
+        logger.info("Auto-detected CREMA-D in %s", ravdess_dir)
+        dfs.append(load_cremad(ravdess_dir))
 
     if not dfs:
         raise ValueError(
