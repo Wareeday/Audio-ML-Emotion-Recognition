@@ -272,16 +272,28 @@ def train_val_test_split(
     Returns:
         Tuple of (train_df, val_df, test_df).
     """
-    assert abs(train_ratio + val_ratio + test_ratio - 1.0) < 1e-6
+    ratios = (train_ratio, val_ratio, test_ratio)
+    if not all(0 <= ratio <= 1 for ratio in ratios) or abs(sum(ratios) - 1) >= 1e-6:
+        raise ValueError("Split ratios must each be in [0, 1] and sum to 1")
 
     rng = np.random.default_rng(random_state)
 
     if speaker_independent:
-        speakers = df["speaker_id"].unique()
+        speakers = np.asarray(df["speaker_id"].unique()).copy()
         rng.shuffle(speakers)
         n = len(speakers)
-        n_test = max(1, int(n * test_ratio))
-        n_val = max(1, int(n * val_ratio))
+        required = sum(ratio > 0 for ratio in ratios)
+        if n < required:
+            raise ValueError(f"Found {n} speaker(s), need {required} for the requested non-empty splits")
+
+        # Keep the existing floor allocation, reserving one speaker per requested split.
+        n_test = max(int(test_ratio > 0), int(n * test_ratio))
+        n_test = min(n_test, n - int(train_ratio > 0) - int(val_ratio > 0))
+        n_val = max(int(val_ratio > 0), int(n * val_ratio))
+        if train_ratio == 0:
+            n_val = n - n_test
+        else:
+            n_val = min(n_val, n - n_test - 1)
         test_spk = set(speakers[:n_test])
         val_spk = set(speakers[n_test : n_test + n_val])
         train_spk = set(speakers[n_test + n_val :])

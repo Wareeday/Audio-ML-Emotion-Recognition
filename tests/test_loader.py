@@ -197,3 +197,34 @@ class TestTrainValTestSplit:
         t1, v1, te1 = train_val_test_split(combined_df, random_state=42)
         t2, v2, te2 = train_val_test_split(combined_df, random_state=42)
         assert list(t1["path"]) == list(t2["path"])
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_split_requires_enough_speakers(count):
+    import pandas as pd
+    df = pd.DataFrame({"speaker_id": range(count), "emotion_id": 1})
+    with pytest.raises(ValueError, match=rf"{count} speaker"):
+        train_val_test_split(df)
+
+
+@pytest.mark.parametrize("ratios", [(1.2, -0.1, -0.1), (0.5, 0.2, 0.1), (np.nan, 0, 1)])
+def test_invalid_ratios(ratios):
+    import pandas as pd
+    with pytest.raises(ValueError, match="ratio"):
+        train_val_test_split(pd.DataFrame(), *ratios)
+
+
+@pytest.mark.parametrize("count, ratios, sizes", [
+    (3, (0.7, 0.15, 0.15), [1, 1, 1]),
+    (3, (0.05, 0.9, 0.05), [1, 1, 1]),
+    (2, (0.8, 0, 0.2), [1, 0, 1]),
+    (1, (1, 0, 0), [1, 0, 0]),
+    (4, (0, 0.5, 0.5), [0, 2, 2]),
+    (20, (0.7, 0.15, 0.15), [14, 3, 3]),
+])
+def test_speaker_allocations(count, ratios, sizes):
+    import pandas as pd
+    df = pd.DataFrame({"speaker_id": np.repeat(np.arange(count), 2), "emotion_id": 1})
+    parts = train_val_test_split(df, *ratios)
+    assert [part.speaker_id.nunique() for part in parts] == sizes
+    assert sorted(pd.concat(parts).speaker_id) == sorted(df.speaker_id)
