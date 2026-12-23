@@ -125,7 +125,12 @@ def normalize_amplitude(waveform: np.ndarray, target_db: float = -23.0) -> np.nd
 
     Returns:
         Amplitude-normalized waveform.
+
+    Raises:
+        ValueError: If any sample is NaN or infinite.
     """
+    if not np.isfinite(waveform).all():
+        raise ValueError("Waveform samples must be finite.")
     rms = np.sqrt(np.mean(waveform ** 2))
     if rms < 1e-10:
         return waveform

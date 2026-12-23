@@ -94,6 +94,12 @@ class TestNormalizeDuration:
 # ─────────────── normalize_amplitude ───────────────
 
 class TestNormalizeAmplitude:
+    @pytest.mark.parametrize("sample", [np.nan, np.inf, -np.inf])
+    def test_rejects_non_finite_samples(self, sample):
+        waveform = np.array([0.1, sample, -0.1], dtype=np.float32)
+        with pytest.raises(ValueError, match="finite"):
+            normalize_amplitude(waveform)
+
     def test_normalizes_to_target_rms(self, sine_wave):
         target_db = -23.0
         normalized = normalize_amplitude(sine_wave, target_db=target_db)
